@@ -6,6 +6,8 @@ import { CherkoeTgParser } from '../../services/cherkoe/cherkoe-tg-parser';
 import { KhoeParser } from '../../services/khoe/khoe-parser';
 import { KhoeService } from '../../services/khoe/khoe';
 import { regionOnly } from '../cherkoe/unit/stubs/multi-block-messages';
+import { alertIfGreenQueues, QUEUES } from '../../common/emergency';
+import { ISchedule } from '../../common/types-and-interfaces';
 
 const fetchMock = jest.fn();
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -33,6 +35,39 @@ beforeEach(() => {
 afterEach(() => {
   config.alerts = {};
   jest.restoreAllMocks();
+});
+
+describe('green-queue alert', () => {
+  const schedule = (hasTomorrowData: boolean, tomorrowQueues: string[]) =>
+    ({
+      events: [
+        ...QUEUES.map((queue) => ({ queue, date: '2026-11-27' })),
+        ...tomorrowQueues.map((queue) => ({ queue, date: '2026-11-28' })),
+      ],
+      hasTodayData: true,
+      hasTomorrowData,
+      queueStatuses: [],
+    } as unknown as ISchedule);
+
+  it('alerts once when a scheduled day has no outages at all', async () => {
+    alertIfGreenQueues('cherkoe', schedule(true, []), '2026-11-27', '2026-11-28');
+    alertIfGreenQueues('cherkoe', schedule(true, []), '2026-11-27', '2026-11-28');
+    await settle();
+    expect(sentTexts()).toEqual(['⚠️ cherkoe: API marks 2026-11-28 as scheduled but has no outages for any queue (whole day all green)']);
+  });
+
+  it('names the queues left green', async () => {
+    alertIfGreenQueues('cherkoe', schedule(true, QUEUES.filter((q) => !['1.2', '3.2'].includes(q))), '2026-11-27', '2026-11-28');
+    await settle();
+    expect(sentTexts()).toEqual(['⚠️ cherkoe: API marks 2026-11-28 as scheduled but has no outages for queues 1.2, 3.2']);
+  });
+
+  it('stays quiet when every queue has outages, or the day has no schedule yet', async () => {
+    alertIfGreenQueues('cherkoe', schedule(true, QUEUES), '2026-11-27', '2026-11-28');
+    alertIfGreenQueues('cherkoe', schedule(false, []), '2026-11-27', '2026-11-28');
+    await settle();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('notifyError dedupe memory', () => {

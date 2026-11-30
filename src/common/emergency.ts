@@ -1,5 +1,5 @@
-import { IQueueStatus, QUEUE_STATUS } from './types-and-interfaces';
-import { getFormattedDate, toKyivDate } from './utils';
+import { IQueueStatus, ISchedule, QUEUE_STATUS } from './types-and-interfaces';
+import { getFormattedDate, notifyError, toKyivDate } from './utils';
 
 // Emergency cutoffs (ГАВ) are announced region-wide, without queues or end time.
 // Since late 2025 providers don't post cancellations anymore, so an announcement is valid
@@ -53,6 +53,24 @@ export const isEmergencyActiveToday = (messages: IChannelMessage[], todayDate: s
     }, false);
 
 const scheduleStatus = (hasData: boolean): QUEUE_STATUS => (hasData ? QUEUE_STATUS.APPLIES : QUEUE_STATUS.WAITING);
+
+// A day marked as having a schedule while a queue has no outages draws that queue all green in the widget.
+// Real Cherkasy days always had all 12 queues (partial updates are merged), so this is almost always a parse bug.
+// notifyError sends each text once, so it alerts once per date + set of queues.
+export const alertIfGreenQueues = (provider: string, schedule: ISchedule, todayDate: string, tomorrowDate: string): void => {
+  const days: [string, boolean][] = [
+    [todayDate, schedule.hasTodayData],
+    [tomorrowDate, schedule.hasTomorrowData],
+  ];
+  days.forEach(([date, hasData]) => {
+    if (!hasData) return;
+    const withOutages = new Set(schedule.events.filter((e) => e.date === date).map((e) => e.queue));
+    const green = QUEUES.filter((queue) => !withOutages.has(queue));
+    if (!green.length) return;
+    const which = green.length === QUEUES.length ? 'any queue (whole day all green)' : `queues ${green.join(', ')}`;
+    void notifyError(`${provider}: API marks ${date} as scheduled but has no outages for ${which}`);
+  });
+};
 
 export const buildQueueStatuses = (
   hasTodayData: boolean,

@@ -17,7 +17,7 @@ import {
   parseQueueNumbers,
   sortOutputEvents,
 } from '../../common/utils';
-import { buildQueueStatuses, IChannelMessage, isEmergencyActiveToday } from '../../common/emergency';
+import { alertIfGreenQueues, buildQueueStatuses, IChannelMessage, isEmergencyActiveToday } from '../../common/emergency';
 
 export class KhoeParser {
   private daysScheduleData: { [index: string]: IEoffEvent[] } = {};
@@ -151,6 +151,7 @@ export class KhoeParser {
       result.hasTomorrowData,
       isEmergencyActiveToday(emergencyMessages, todayDate)
     );
+    alertIfGreenQueues('khoe', result, todayDate, tomorrowDate);
 
     log('final_res', result);
     return result;

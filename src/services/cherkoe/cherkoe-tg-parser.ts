@@ -19,7 +19,7 @@ import {
   ITargetDateObject,
   ParsedScheduleString,
 } from '../../common/types-and-interfaces';
-import { buildQueueStatuses, isEmergencyActiveToday } from '../../common/emergency';
+import { alertIfGreenQueues, buildQueueStatuses, isEmergencyActiveToday } from '../../common/emergency';
 import { recordMessage } from '../../common/parse-log';
 
 const TIME_RANGE_REGEX = /\d{2}:\d{2}\s*[–—\-−]\s*\d{2}:\d{2}/;
@@ -382,6 +382,7 @@ export class CherkoeTgParser {
       result.hasTomorrowData,
       isEmergencyActiveToday(messages, todayDate)
     );
+    alertIfGreenQueues('cherkoe', result, todayDate, tomorrowDate);
 
     console.log('scv_final_res', result);
     return result;
