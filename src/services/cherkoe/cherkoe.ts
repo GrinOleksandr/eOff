@@ -3,6 +3,7 @@ import { getTodayAndTomorrowDate, MONTH_NAMES } from '../../common/utils';
 import { getChannelMessages } from '../../common/telegram';
 import { cherkoeTgParser } from './cherkoe-tg-parser';
 import { EoffEvent, ISchedule } from '../../common/types-and-interfaces';
+import { recordResponse } from '../../common/parse-log';
 
 export class CherkoeService {
   constructor() {}
@@ -10,7 +11,9 @@ export class CherkoeService {
   async getSchedule(): Promise<ISchedule> {
     const lastMessages = await getChannelMessages(config.telegram.cherkoeChannel);
 
-    return cherkoeTgParser.convertMessagesToEvents(lastMessages);
+    const schedule = cherkoeTgParser.convertMessagesToEvents(lastMessages);
+    recordResponse(schedule);
+    return schedule;
   }
 
   async getMessage(type: string, queue: string, day: string): Promise<string> {

@@ -176,6 +176,7 @@ const findScheduleConflicts = (scheduleData: GroupByQueueResult): string[] =>
 
 // ponytail: in-memory dedupe, a restart may re-send an alert once
 const sentAlerts = new Set<string>();
+const MAX_SENT_ALERTS = 1000;
 
 // Logs a problem and sends it once to the alerts Telegram chat (the channel is re-read on every request).
 // Never rejects: callers fire-and-forget it with `void`, and an unhandled rejection would crash Node.
@@ -186,6 +187,7 @@ const notifyError = async (reason: string, source = '', sourceLimit = 500): Prom
     const { botToken, chatId } = config.alerts;
     text = `⚠️ ${reason}${source ? `\n\n${source.slice(0, sourceLimit)}` : ''}`;
     if (!botToken || !chatId || sentAlerts.has(text)) return;
+    if (sentAlerts.size >= MAX_SENT_ALERTS) sentAlerts.clear(); // bounded memory; worst case one old alert repeats
     sentAlerts.add(text);
     const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: 'POST',

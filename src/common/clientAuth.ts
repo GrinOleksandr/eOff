@@ -70,22 +70,35 @@ export function resetAuthFailures(): void {
   mutedInWindow = false;
 }
 
-/** Records a rejected request; returns the alert promise when this failure crossed the threshold. */
+const addFailure = (stats: ICallerStats, req: Request, now: number): ICallerStats => {
+  stats.count++;
+  stats.keyState.add(req.get('x-api-key') ? 'wrong' : 'missing');
+  stats.userAgents.add((req.get('user-agent') || '-').slice(0, 150));
+  stats.paths.add(`${req.method} ${(req.originalUrl || req.url || '').slice(0, 100)}`);
+  stats.times.push(now);
+  return stats;
+};
+
+/** Records a rejected request; returns the alert promise when this failure should be reported. */
 export function recordAuthFailure(req: Request): Promise<void> | undefined {
   try {
     const now = Date.now();
+    const ip = callerIp(req);
+    const newStats = (): ICallerStats => ({ count: 0, keyState: new Set(), userAgents: new Set(), paths: new Set(), times: [] });
+
+    // Temporary while clients wire up their keys: one alert per failure, no threshold or mute.
+    // ponytail: a scanner hitting the API floods the chat; unset the flag once clients are connected.
+    // notifyError drops exact repeats; the time (to the second) in the body keeps each failure distinct,
+    // so only identical requests from one caller within the same second collapse into one message.
+    if (process.env.AUTH_ALERT_EVERY_FAILURE === 'true') {
+      return notifyError('auth: unauthorized request', formatCaller(ip, addFailure(newStats(), req, now)), 3800);
+    }
+
     if (now - windowStart > AUTH_WINDOW_MS) resetAuthFailures();
     if (mutedInWindow) return;
     if (!authFailures.size) windowStart = now;
 
-    const ip = callerIp(req);
-    const stats = authFailures.get(ip) ?? { count: 0, keyState: new Set(), userAgents: new Set(), paths: new Set(), times: [] };
-    stats.count++;
-    stats.keyState.add(req.get('x-api-key') ? 'wrong' : 'missing');
-    stats.userAgents.add((req.get('user-agent') || '-').slice(0, 150));
-    stats.paths.add(`${req.method} ${(req.originalUrl || req.url || '').slice(0, 100)}`);
-    stats.times.push(now);
-    authFailures.set(ip, stats);
+    authFailures.set(ip, addFailure(authFailures.get(ip) ?? newStats(), req, now));
 
     const callers = [...authFailures.entries()].sort(([, a], [, b]) => b.count - a.count);
     const total = callers.reduce((sum, [, s]) => sum + s.count, 0);

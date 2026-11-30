@@ -20,6 +20,22 @@ import {
   ParsedScheduleString,
 } from '../../common/types-and-interfaces';
 import { buildQueueStatuses, isEmergencyActiveToday } from '../../common/emergency';
+import { recordMessage } from '../../common/parse-log';
+
+const TIME_RANGE_REGEX = /\d{2}:\d{2}\s*[–—\-−]\s*\d{2}:\d{2}/;
+
+// Queues on lines that look like "1.2 14:30 - 17:00" but didn't make it into events.
+// Deliberately looser than parseQueueNumbers, so a format it misses (e.g. NBSP) shows up here.
+export const findUnparsedQueues = (message: string, events: IEoffEvent[]): string[] => {
+  const parsed = new Set(events.map((e) => e.queue));
+  const listed = (message || '')
+    .split('\n')
+    .filter((line) => TIME_RANGE_REGEX.test(line))
+    .map((line) => line.match(/^\s*(\d)\s*[.,]\s*(\d|[ІI]{1,2})(?!\d)/u))
+    .filter((m): m is RegExpMatchArray => !!m)
+    .map(([, queue, sub]) => `${queue}.${/\d/.test(sub) ? sub : sub.length}`);
+  return [...new Set(listed)].filter((queue) => !parsed.has(queue)).sort();
+};
 
 function getMessageTimeObjNow(messageTime: number): { dateStr: string; totalMinutes: number } {
   const time = new Date(messageTime);
@@ -310,7 +326,17 @@ export class CherkoeTgParser {
     const eventsList: IEoffEvent[] | void = convertToEvents(groupedByQueue, targetDate, this.provider);
     console.log('scv_eventsList', eventsList);
     if (!eventsList) return null;
+    this.alertIfUnparsedQueues(message, targetDate, eventsList);
     return { targetDate, eventsList };
+  };
+
+  // notifyError sends each distinct text once, so this alerts once per message
+  private alertIfUnparsedQueues = (message: string, targetDate: string, events: IEoffEvent[]): void => {
+    const { todayDate, tomorrowDate } = getTodayAndTomorrowDate();
+    if (![todayDate, tomorrowDate].includes(targetDate)) return;
+    const unparsed = findUnparsedQueues(message, events);
+    if (!unparsed.length) return;
+    void notifyError(`cherkoe: message for ${targetDate} lists queues ${unparsed.join(', ')} but they were not parsed`, message);
   };
 
   convertMessagesToEvents(messages: TotalList<Api.Message>): ISchedule {
@@ -319,6 +345,8 @@ export class CherkoeTgParser {
     messages.forEach((message) => {
       if (message.message) {
         const parsedMessage: IParsedMessage | null = cherkoeTgParser.parseMessage(message.message);
+        const events = parsedMessage?.eventsList || [];
+        recordMessage(message, parsedMessage?.targetDate ?? null, events, findUnparsedQueues(message.message, events));
 
         if (!parsedMessage?.targetDate) {
           return;

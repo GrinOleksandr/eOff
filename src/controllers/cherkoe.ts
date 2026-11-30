@@ -4,6 +4,7 @@ import axios from 'axios';
 import { getDtekData } from '../services/cherkoe/parse-kyiv-obl';
 import { fetchWithUkrProxy, withErrorAlert } from '../common/utils';
 import { scrapeVOE } from '../services/cherkoe/parse-vinnytsya';
+import { getParseLog } from '../common/parse-log';
 
 export class CherkoeController {
   router: Router = express.Router();
@@ -12,6 +13,7 @@ export class CherkoeController {
     this.router.get('/', this.healthCheck);
     this.router.get('/cherkoe', withErrorAlert('GET /cherkoe', this.getSchedule));
     this.router.get('/cherkoe/message', withErrorAlert('GET /cherkoe/message', this.getMessage));
+    this.router.get('/cherkoe/log', (req, res) => res.send(getParseLog()));
     this.router.get('/get-html', this.getHtml);
     this.router.get('/voe', withErrorAlert('GET /voe', this.getVoeData));
   }

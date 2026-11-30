@@ -35,6 +35,19 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+describe('notifyError dedupe memory', () => {
+  it('forgets sent texts after 1000, so the set stays bounded', async () => {
+    await utils.notifyError('cap: first');
+    await utils.notifyError('cap: first');
+    expect(fetchMock).toHaveBeenCalledTimes(1); // deduped
+
+    for (let i = 0; i < 1000; i++) await utils.notifyError(`cap: filler ${i}`);
+    fetchMock.mockClear();
+    await utils.notifyError('cap: first');
+    expect(fetchMock).toHaveBeenCalledTimes(1); // set was cleared, sent again
+  });
+});
+
 describe('notifyError never rejects', () => {
   it('when fetch throws synchronously', async () => {
     fetchMock.mockImplementation(() => {
@@ -98,6 +111,26 @@ describe('401 alert', () => {
       expect(next).toHaveBeenCalledTimes(1);
     }
     expect(reject('1.2.3.4', 'secret-client-kez').status).toHaveBeenCalledWith(401);
+  });
+
+  it('AUTH_ALERT_EVERY_FAILURE sends one alert per failure, no threshold or mute', async () => {
+    process.env.AUTH_ALERT_EVERY_FAILURE = 'true';
+    const clock = jest.spyOn(Date, 'now');
+    try {
+      for (let i = 0; i < 15; i++) {
+        clock.mockReturnValue(1_700_000_000_000 + i * 1000);
+        reject('5.6.7.8', i % 2 ? 'wrong-key' : undefined);
+      }
+      await settle();
+      expect(fetchMock).toHaveBeenCalledTimes(15);
+      const [first, second] = sentTexts();
+      expect(first).toContain('auth: unauthorized request');
+      expect(first).toContain('5.6.7.8 — 1 req, key: missing');
+      expect(second).toContain('key: wrong');
+      expect(second).not.toContain('wrong-key');
+    } finally {
+      delete process.env.AUTH_ALERT_EVERY_FAILURE;
+    }
   });
 
   it('an unset key var matches nothing, not an empty header', () => {
