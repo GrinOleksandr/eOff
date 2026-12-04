@@ -18,7 +18,7 @@ const statuses = (schedule: ISchedule) => [
 describe('Cherkasy emergency cutoffs (ГАВ)', () => {
   afterEach(() => jest.useRealTimers());
 
-  it('flags today as EmergencyOff and keeps the hourly schedule in events', () => {
+  it('flags today as EmergencyShutdowns and keeps the hourly schedule in events', () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-11-03T08:00:00Z')); // 10:00 Kyiv
 
     const result = convert(nov3);

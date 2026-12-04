@@ -24,7 +24,7 @@ export interface IEoffEvent {
 export enum QUEUE_STATUS {
   WAITING = 'WaitingForSchedule', // no schedule yet
   APPLIES = 'ScheduleApplies', // regular hourly schedule (ГПВ)
-  EMERGENCY = 'EmergencyOff', // emergency cutoffs (ГАВ), schedule in events may still apply
+  EMERGENCY = 'EmergencyShutdowns', // emergency cutoffs (ГАВ), schedule in events may still apply
 }
 
 export interface IQueueStatus {

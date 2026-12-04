@@ -26,7 +26,7 @@ describe('Kharkiv emergency cutoffs (ГАВ)', () => {
   });
 
   describe('KhoeParser.convertNewsToEvents', () => {
-    it('flags today as EmergencyOff and keeps the hourly schedule in events', () => {
+    it('flags today as EmergencyShutdowns and keeps the hourly schedule in events', () => {
       const result = new KhoeParser().convertNewsToEvents([news3Nov], [stubs.khoeApply2Nov, stubs.khoeApply3Nov]);
       const withoutEmergency = new KhoeParser().convertNewsToEvents([news3Nov]);
 
@@ -49,7 +49,7 @@ describe('Kharkiv emergency cutoffs (ГАВ)', () => {
       ]);
     });
 
-    it('returns EmergencyOff even before the schedule is published', () => {
+    it('returns EmergencyShutdowns even before the schedule is published', () => {
       const result = new KhoeParser().convertNewsToEvents([], [stubs.khoeApply3Nov]);
 
       expect(result.events).toEqual([]);
